@@ -9,12 +9,12 @@
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>com.tomasdev</groupId>
-	<artifactId>akhanta</artifactId>
+	<artifactId>localmarket</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name>akhanta</name>
-	<description>API REST for Akhanta Organization</description>
+	<name>localmarket</name>
+	<description>LocalMarket REST API</description>
 	<properties>
-		<java.version>22</java.version>
+		<java.version>21</java.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -46,7 +46,7 @@
 		</dependency>
 		<dependency>
 			<groupId>com.amazonaws</groupId>
-			<artifactId>aws-java-sdk</artifactId>
+			<artifactId>aws-java-sdk-s3</artifactId>
 			<version>1.11.931</version>
 		</dependency>
 		<dependency>
@@ -102,9 +102,7 @@
 			  <artifactId>maven-compiler-plugin</artifactId>
 			  <version>3.11.0</version>
 			  <configuration>
-				<source>22</source>
-				<target>22</target>
-				<release>22</release>
+				<release>${java.version}</release>
 			  </configuration>
 			</plugin>
 		</plugins>

@@ -8,13 +8,13 @@
         <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
         <outputRelativeToContentRoot value="true" />
         <module name="rest_api" />
-        <module name="akhanta" />
+        <module name="localmarket" />
       </profile>
     </annotationProcessing>
   </component>
   <component name="JavacSettings">
     <option name="ADDITIONAL_OPTIONS_OVERRIDE">
-      <module name="akhanta" options="-parameters" />
+      <module name="localmarket" options="-parameters" />
     </option>
   </component>
 </project>
