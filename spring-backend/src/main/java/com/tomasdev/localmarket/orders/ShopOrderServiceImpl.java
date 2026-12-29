@@ -5,7 +5,6 @@ import com.tomasdev.localmarket.cart.CartItem;
 import com.tomasdev.localmarket.cart.CartService;
 import com.tomasdev.localmarket.exceptions.ServiceException;
 import com.tomasdev.localmarket.product.ProductService;
-import com.tomasdev.localmarket.security.jwt.JwtService;
 import com.tomasdev.localmarket.users.User;
 import com.tomasdev.localmarket.users.UserService;
 import lombok.RequiredArgsConstructor;
@@ -28,7 +27,6 @@ public class ShopOrderServiceImpl implements ShopOrderService {
     private final ShopOrderRepository repository;
 
     public Map<String, List<CartItem>> groupItemsByShopId(List<CartItem> items) {
-        System.out.println(items);
         return items.stream().collect(Collectors.groupingBy(CartItem::getShopId));
     }
 
@@ -51,37 +49,34 @@ public class ShopOrderServiceImpl implements ShopOrderService {
     }
 
     @Override
-    public List<ShopOrder> createOrder(String jwt) {
-        Cart cart = cartService.findCartById(jwt);
+    public List<ShopOrder> createOrder(String customerId, String cartId) {
+        Cart cart = cartService.findCartById(cartId);
 
         if (cart.getItems().isEmpty()) {
             throw new ServiceException("El carrito está vacío.");
         }
 
-        User user = customerService.findById(JwtService.extractClaim(jwt, "customerId"));
-        System.out.println(cart);
+        User user = customerService.findById(customerId);
         Map<String, List<CartItem>> itemsByShop = groupItemsByShopId(cart.getItems());
 
+        List<CartItem> reserved = new ArrayList<>();
         List<ShopOrder> orders = new ArrayList<>();
-        itemsByShop.forEach((k, v) -> {
-            Double totalPrice = totalPricePerShop(itemsByShop, k);
-            ShopOrder order = new ShopOrder(
-                            cart.getCustomerId(),
-                            k, v,
-                            totalPrice,
-                            user.getAddress(),
-                            "CASH",
-                            "REGULAR");
-
-            v.forEach( i -> {
-                productService.removeStockById(i.getProductId(), i.getQuantity());
+        try {
+            cart.getItems().forEach(item -> {
+                productService.reduceStock(item.getProductId(), item.getQuantity());
+                reserved.add(item);
             });
+            itemsByShop.forEach((shopId, items) -> orders.add(repository.save(new ShopOrder(
+                    customerId, shopId, items, totalPricePerShop(itemsByShop, shopId),
+                    user.getAddress(), "CASH", "REGULAR"))));
+        } catch (RuntimeException e) {
+            // Sin transacciones en MongoDB: deshacemos lo hecho hasta el fallo
+            repository.deleteAll(orders);
+            reserved.forEach(item -> productService.restoreStock(item.getProductId(), item.getQuantity()));
+            throw e;
+        }
 
-            repository.save(order);
-            orders.add(order);
-        });
-
-        cartService.clearCart(jwt);
+        cartService.clearCart(cartId);
         return orders;
     }
 
@@ -92,17 +87,14 @@ public class ShopOrderServiceImpl implements ShopOrderService {
     }
 
     @Override
-    public Page<ShopOrder> findAllOrdersByShop(String jwt, String customerId, Integer page) {
+    public Page<ShopOrder> findAllOrdersByShop(String shopId, String customerId, Integer page) {
         PageRequest pageable = PageRequest.of(page, 10);
-        String shopId = JwtService.extractClaim(jwt, "shopId");
         return repository.findAllFiltered(customerId, shopId, pageable);
     }
 
     @Override
-    public Page<ShopOrder> findAllOrdersByCustomer(String jwt, String shopId, Integer page) {
+    public Page<ShopOrder> findAllOrdersByCustomer(String customerId, String shopId, Integer page) {
         PageRequest pageable = PageRequest.of(page, 10);
-        String customerId = JwtService.extractClaim(jwt, "customerId");
-
         return repository.findAllFiltered(customerId, shopId, pageable);
     }
 

@@ -6,12 +6,14 @@ import com.tomasdev.localmarket.cart.CartItemDTO;
 import com.tomasdev.localmarket.cart.CartService;
 import com.tomasdev.localmarket.orders.ShopOrder;
 import com.tomasdev.localmarket.orders.ShopOrderService;
+import com.tomasdev.localmarket.security.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.apache.http.HttpStatus;
 import org.springframework.data.domain.Page;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -28,47 +30,47 @@ public class UserController {
     private final ShopOrderService orderService;
 
     @PostMapping("/password")
-    public ResponseEntity<?> changePassword(@RequestBody PasswordChangeDTO passwordDTO,
-                                            @RequestHeader(name = HttpHeaders.AUTHORIZATION) String jwt) {
-        service.changePassword(passwordDTO, jwt);
+    public ResponseEntity<?> changePassword(@RequestBody @Valid PasswordChangeDTO passwordDTO,
+                                            @AuthenticationPrincipal AuthenticatedUser user) {
+        service.changePassword(passwordDTO, user.userId());
         return ResponseEntity.status(HttpStatus.SC_RESET_CONTENT).build();
     }
 
     @GetMapping("/orders")
     public ResponseEntity<Page<ShopOrder>> findAllOrders(@RequestParam(required = false, defaultValue = "") String shopId,
                                                          @RequestParam(required = false, defaultValue = "0") Integer page,
-                                                         @RequestHeader(name = HttpHeaders.AUTHORIZATION) String jwt) {
-        return ResponseEntity.ok(orderService.findAllOrdersByCustomer(jwt, shopId, page));
+                                                         @AuthenticationPrincipal AuthenticatedUser user) {
+        return ResponseEntity.ok(orderService.findAllOrdersByCustomer(user.userId(), shopId, page));
     }
 
     @PostMapping("/orders")
-    public ResponseEntity<List<ShopOrder>> createOrder(@RequestHeader(name = HttpHeaders.AUTHORIZATION) String jwt) {
-        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(orderService.createOrder(jwt));
+    public ResponseEntity<List<ShopOrder>> createOrder(@AuthenticationPrincipal AuthenticatedUser user) {
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(orderService.createOrder(user.userId(), user.cartId()));
     }
 
     @GetMapping("/cart")
-    public ResponseEntity<Cart> findCartById(@RequestHeader(name = HttpHeaders.AUTHORIZATION) String jwt) {
-        return ResponseEntity.ok(cartService.findCartById(jwt));
+    public ResponseEntity<Cart> findCartById(@AuthenticationPrincipal AuthenticatedUser user) {
+        return ResponseEntity.ok(cartService.findCartById(user.cartId()));
     }
 
     @PostMapping("/cart")
-    public ResponseEntity<?> addItemToCart(@RequestBody CartItemDTO cartItem,
-                                           @RequestHeader(name = HttpHeaders.AUTHORIZATION) String jwt) {
-        cartService.addItemToCart(cartItem, jwt);
+    public ResponseEntity<?> addItemToCart(@RequestBody @Valid CartItemDTO cartItem,
+                                           @AuthenticationPrincipal AuthenticatedUser user) {
+        cartService.addItemToCart(cartItem, user.cartId());
         return ResponseEntity.status(HttpStatus.SC_OK).build();
     }
 
     @DeleteMapping("/cart")
-    public ResponseEntity<?> clearCart(@RequestHeader(name = HttpHeaders.AUTHORIZATION) String jwt) {
-        cartService.clearCart(jwt);
+    public ResponseEntity<?> clearCart(@AuthenticationPrincipal AuthenticatedUser user) {
+        cartService.clearCart(user.cartId());
         return ResponseEntity.status(HttpStatus.SC_OK).build();
     }
 
     @DeleteMapping("/cart/{productId}")
     public ResponseEntity<?> removeItemFromCart(@PathVariable String productId,
                                                 @RequestParam(defaultValue = "false") boolean unit,
-                                                @RequestHeader(name = HttpHeaders.AUTHORIZATION) String jwt) {
-        cartService.removeItemFromCart(productId, unit, jwt);
+                                                @AuthenticationPrincipal AuthenticatedUser user) {
+        cartService.removeItemFromCart(productId, unit, user.cartId());
         return ResponseEntity.status(HttpStatus.SC_OK).build();
     }
 }

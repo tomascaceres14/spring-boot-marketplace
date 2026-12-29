@@ -6,7 +6,6 @@ import lombok.Data;
 @Data
 public class ShopRegisterDTO {
 
-    private String id;
     @NotBlank(message = "Por favor, introduzca el nombre del Shop.")
     private String name;
     private String description;

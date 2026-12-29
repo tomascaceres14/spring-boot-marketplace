@@ -11,7 +11,7 @@ public interface AuthService {
     JwtResponseDTO logIn(LogInCredentialsDTO credentials);
 
     JwtResponseDTO refreshAccessToken(String refreshToken);
-    void signOut(String jwt);
+    void signOut(String accessToken, String refreshToken);
 
 
 }

@@ -5,5 +5,5 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface TokenBlacklistRepository extends CrudRepository<TokenBlacklist, Long> {
-    boolean existsByToken(String token);
+    boolean existsByTokenHash(String tokenHash);
 }

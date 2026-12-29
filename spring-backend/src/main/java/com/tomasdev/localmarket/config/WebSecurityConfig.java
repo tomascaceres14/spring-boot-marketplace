@@ -5,8 +5,11 @@ import com.tomasdev.localmarket.exceptions.AuthEntryPoint;
 import com.tomasdev.localmarket.security.jwt.JwtAuthFilter;
 import com.tomasdev.localmarket.security.Roles;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.security.servlet.PathRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -27,6 +30,8 @@ public class WebSecurityConfig {
     private final JwtAuthFilter jwtAuthFilter;
     private final AuthEntryPoint authEntryPoint;
     private final CustomAccessDeniedHandler accessDeniedHandler;
+    @Value("${spring.h2.console.enabled:false}")
+    private boolean h2ConsoleEnabled;
 
     /**
      * Configura la seguridad de las peticiones HTTP
@@ -40,17 +45,21 @@ public class WebSecurityConfig {
                 .exceptionHandling(exception -> exception.accessDeniedHandler(accessDeniedHandler)
                                 .authenticationEntryPoint(authEntryPoint))
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
-                .authorizeHttpRequests(requests ->
-                        requests
-                                .requestMatchers("/test/**", "/api/v1/auth/**", "/api/v1/home/**",
-                                                "/h2-console/**", "/", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
-                                .requestMatchers("/api/v1/admin/**").hasRole(Roles.ADMIN)
-                                .requestMatchers("/api/v1/users/**",
-                                        "/api/v1/customers/**").hasAnyRole(Roles.ADMIN, Roles.USER)
-                                .requestMatchers("/api/v1/shops/**",
-                                        "/api/v1/professionals/**").hasAnyRole(Roles.USER, Roles.OWNER)
-                                .anyRequest().permitAll()
-                )
+                .authorizeHttpRequests(requests -> {
+                    if (h2ConsoleEnabled) {
+                        requests.requestMatchers(PathRequest.toH2Console()).permitAll();
+                    }
+                    requests
+                            .requestMatchers("/api/v1/auth/**", "/api/v1/home/**", "/error",
+                                    "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
+                            .requestMatchers("/api/v1/admin/**").hasRole(Roles.ADMIN)
+                            .requestMatchers("/api/v1/users/**").hasAnyRole(Roles.USER, Roles.OWNER, Roles.ADMIN)
+                            // Crear un shop convierte al usuario en OWNER, y solo puede tener uno
+                            .requestMatchers(HttpMethod.POST, "/api/v1/shops").hasRole(Roles.USER)
+                            .requestMatchers("/api/v1/shops/**").hasRole(Roles.OWNER)
+                            .requestMatchers("/api/v1/professionals/**").hasAnyRole(Roles.USER, Roles.OWNER)
+                            .anyRequest().denyAll();
+                })
                 .headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin));
 
         return http.build();

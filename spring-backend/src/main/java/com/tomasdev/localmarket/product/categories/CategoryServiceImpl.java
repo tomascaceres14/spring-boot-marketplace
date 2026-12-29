@@ -38,7 +38,8 @@ public class CategoryServiceImpl implements CategoryService {
     public Category updateById(String id, Category category) {
         Category categoryDB = findCategoryById(id);
         mapper.map(category, categoryDB);
-        return repository.save(category);
+        categoryDB.setCategoryId(id);
+        return repository.save(categoryDB);
     }
 
     @Override

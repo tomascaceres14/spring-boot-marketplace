@@ -12,5 +12,5 @@ public interface UserService {
     Page<User> findAll(Integer page, Integer size);
     Integer updateStatusById(String id, Integer status);
     Integer updateRoleById(String id, String role);
-    void changePassword(PasswordChangeDTO passwordDTO, String jwt);
+    void changePassword(PasswordChangeDTO passwordDTO, String userId);
 }

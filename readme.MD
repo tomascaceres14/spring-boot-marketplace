@@ -216,17 +216,19 @@ sequenceDiagram
 
 ### Authentication and roles
 
-The API is stateless. On sign-up or login, the user receives an access token and a refresh token, and sends the first one in the `Authorization: Bearer <token>` header. On logout, the token is added to a list of revoked tokens.
+The API is stateless. On sign-up or login, the user receives an access token and a refresh token, and sends the first one in the `Authorization: Bearer <token>` header. Each request checks the token and then loads the user from the database, so role changes and blocked accounts apply immediately. Refresh tokens work once. On logout, the access token is revoked, along with the refresh token if it is sent in the body as `{"refreshToken": "..."}`. Revoked tokens are kept in memory, so restarting the application forgets them.
+
+A missing or invalid token returns `401`, and a role without permission returns `403`.
 
 | Role | Description |
 |---|---|
 | `USER` | Initial role of every new account. |
-| `OWNER` | Assigned automatically when a shop is created. |
+| `OWNER` | Assigned automatically when a shop is created. Can also buy like a `USER`, and only manages the products of their own shop. |
 | `ADMIN` | Access to the administration endpoints. |
 
 ### Category tree
 
-Each category has a `node` code that marks its position. For example, `A001` is "Patio y jardín" (garden) and `A001B004` is "Piscinas" (pools), one of its subcategories. A subcategory's code therefore already contains its parent's. [`test-data.json`](test-data.json) includes 58 categories, in Spanish, ready to import.
+Each category has a `node` code that marks its position. For example, `A001` is "Patio y jardín" (garden) and `A001B004` is "Piscinas" (pools), one of its subcategories. A subcategory's code therefore already contains its parent's. [`categories.json`](spring-backend/src/main/resources/dev/categories.json) includes 58 categories, in Spanish.
 
 ### Images
 
@@ -266,7 +268,7 @@ All paths start with `/api/v1`.
 | `GET` | `/home/professionals` | List professionals |
 | `GET` | `/home/categories` | List categories |
 
-#### Account, cart and purchases · `USER`, `ADMIN`
+#### Account, cart and purchases · `USER`, `OWNER`, `ADMIN`
 
 | Method | Path | Description |
 |---|---|---|
@@ -278,7 +280,7 @@ All paths start with `/api/v1`.
 | `GET` | `/users/orders` | View my orders |
 | `POST` | `/users/orders` | Check out |
 
-#### Shops · `USER`, `OWNER`
+#### Shops · `OWNER` (creating a shop: `USER`)
 
 | Method | Path | Description |
 |---|---|---|
@@ -294,7 +296,7 @@ All paths start with `/api/v1`.
 |---|---|---|
 | `GET` | `/admin/customers` | List users |
 | `GET` | `/admin/customers/{email}` | Find a user by email |
-| `PATCH` | `/admin/customers/{id}/status` | Change a user's status |
+| `PATCH` | `/admin/customers/{id}/status` | Block a user, or set the status sent as `{"status": 1}` (`1` is active) |
 | `PATCH` | `/admin/customers/{id}/role` | Change a user's role |
 | `GET` | `/admin/shops` | List shops |
 | `GET` | `/admin/shops/{seName}` | Get a shop |
@@ -341,32 +343,63 @@ cd spring-backend
 
 The API is available at `http://localhost:8080`.
 
-To load the sample categories, run this from the repository root. It requires the [MongoDB Database Tools](https://www.mongodb.com/docs/database-tools/).
+The database is kept between restarts. To load only the sample categories, run this from the repository root. It requires the [MongoDB Database Tools](https://www.mongodb.com/docs/database-tools/).
 
 ```bash
-mongoimport --uri "<DATABASE_URI>" --collection categories --file test-data.json --jsonArray
+mongoimport --uri "<DATABASE_URI>" --collection categories --file spring-backend/src/main/resources/dev/categories.json --jsonArray
 ```
+
+### Sample data
+
+The `dev` profile starts with a fresh set of users, shops, products, carts and orders:
+
+```bash
+SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run
+```
+
+> [!WARNING]
+> With this profile, **every start erases the database** and loads the data again. It only runs against `localhost`.
+
+The password for every account is `localmarket`.
+
+| Account | Role |
+|---|---|
+| `admin@localmarket.test` | `ADMIN` |
+| `olga@`, `oscar@`, `oriol@localmarket.test` | `OWNER`, each with a shop |
+| `carla@`, `cesar@localmarket.test` | `USER`, with orders |
+| `clara@localmarket.test` | `USER`, with a filled cart |
+| `cris@localmarket.test` | `USER`, no activity |
+| `bruno@localmarket.test` | `USER`, blocked |
+
+### Tests
+
+```bash
+./mvnw test                                  # everything, needs Docker running
+./mvnw test -DexcludedGroups=integration     # unit tests only, no Docker
+```
+
+Integration tests start the application against a temporary MongoDB container.
 
 ## Repository structure
 
 ```text
-├── spring-backend/           REST API
-│   └── src/main/java/com/tomasdev/localmarket/
-│       ├── admin/            Administration endpoints
-│       ├── auth/             Sign-up, login and session
-│       ├── cart/             Shopping cart
-│       ├── config/           Security, CORS, S3 and OpenAPI
-│       ├── exceptions/       Exceptions and global error handling
-│       ├── home/             Public catalog
-│       ├── images/           S3 storage
-│       ├── orders/           Orders
-│       ├── product/          Products and categories
-│       ├── professional/     Professional services
-│       ├── security/         Roles and JWT
-│       ├── shop/             Shops
-│       ├── users/            Users
-│       └── utils/            Utilities
-└── test-data.json            Sample categories
+└── spring-backend/           REST API
+    └── src/main/java/com/tomasdev/localmarket/
+        ├── admin/            Administration endpoints
+        ├── auth/             Sign-up, login and session
+        ├── cart/             Shopping cart
+        ├── config/           Security, CORS, S3 and OpenAPI
+        ├── dev/              Sample data for the dev profile
+        ├── exceptions/       Exceptions and global error handling
+        ├── home/             Public catalog
+        ├── images/           S3 storage
+        ├── orders/           Orders
+        ├── product/          Products and categories
+        ├── professional/     Professional services
+        ├── security/         Roles and JWT
+        ├── shop/             Shops
+        ├── users/            Users
+        └── utils/            Utilities
 ```
 
 ## Author

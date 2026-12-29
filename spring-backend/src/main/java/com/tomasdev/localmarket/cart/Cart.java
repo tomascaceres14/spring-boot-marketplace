@@ -32,6 +32,7 @@ public class Cart {
 
         for (CartItem i: items) {
             if (i.getProductId().equals(item.getProductId())) {
+                i.setItemPrice(item.getItemPrice());
                 i.setQuantity(i.getQuantity() + item.getQuantity());
                 isPresent = true;
                 break;
@@ -42,7 +43,7 @@ public class Cart {
             items.add(item);
         }
 
-        totalPrice += item.getItemPrice() * item.getQuantity();
+        updateTotal();
         updatedAt = new Date();
     }
 
@@ -54,10 +55,8 @@ public class Cart {
 
             if (item.getProductId().equals(productId)) {
                 if (unit && item.getQuantity() > 1) {
-                    totalPrice -= item.getItemPrice();
                     item.setQuantity(item.getQuantity()-1);
                 } else {
-                    totalPrice -= (item.getItemPrice() * item.getQuantity());
                     items.remove(i);
                 }
                 break;
@@ -65,6 +64,7 @@ public class Cart {
             }
         }
 
+        updateTotal();
         updatedAt = new Date();
     }
 
@@ -72,5 +72,9 @@ public class Cart {
         items.clear();
         totalPrice = 0.0;
         updatedAt = new Date();
+    }
+
+    private void updateTotal() {
+        totalPrice = items.stream().mapToDouble(i -> i.getItemPrice() * i.getQuantity()).sum();
     }
 }

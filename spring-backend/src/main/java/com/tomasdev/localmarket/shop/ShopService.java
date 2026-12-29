@@ -9,4 +9,5 @@ public interface ShopService {
     Page<HomeShopDTO> findAllShops(int page, int size);
     Shop saveShop(ShopRegisterDTO shop, String userId);
     void addProductById(String id, String productId);
+    void removeProductById(String id, String productId);
 }

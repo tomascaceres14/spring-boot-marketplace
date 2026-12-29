@@ -4,7 +4,6 @@ import com.tomasdev.localmarket.exceptions.ResourceNotFoundException;
 import com.tomasdev.localmarket.exceptions.ServiceException;
 import com.tomasdev.localmarket.product.Product;
 import com.tomasdev.localmarket.product.ProductService;
-import com.tomasdev.localmarket.security.jwt.JwtService;
 import lombok.RequiredArgsConstructor;
 import org.modelmapper.ModelMapper;
 import org.springframework.stereotype.Service;
@@ -22,14 +21,13 @@ public class CartServiceImpl implements CartService {
         return repository.save(cart).getCartId();
     }
 
-    public Cart findCartById(String jwt) {
-        String id = JwtService.extractClaim(jwt, "cartId");
-        return repository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Carrito id " + id + " no encontrado"));
+    public Cart findCartById(String cartId) {
+        return repository.findById(cartId).orElseThrow(() -> new ResourceNotFoundException("Carrito id " + cartId + " no encontrado"));
     }
 
     @Override
-    public void addItemToCart(CartItemDTO cartItemDTO, String jwt) {
-        Cart cart = findCartById(jwt);
+    public void addItemToCart(CartItemDTO cartItemDTO, String cartId) {
+        Cart cart = findCartById(cartId);
 
         CartItem item = mapper.map(cartItemDTO, CartItem.class);
         Product product = productService.findProductById(cartItemDTO.getProductId());
@@ -47,15 +45,15 @@ public class CartServiceImpl implements CartService {
     }
 
     @Override
-    public void removeItemFromCart(String productId, boolean unit, String jwt) {
-        Cart cart = findCartById(jwt);
+    public void removeItemFromCart(String productId, boolean unit, String cartId) {
+        Cart cart = findCartById(cartId);
         cart.deleteItemFromCart(productId, unit);
         repository.save(cart);
     }
 
     @Override
-    public void clearCart(String jwt) {
-        Cart cart = findCartById(jwt);
+    public void clearCart(String cartId) {
+        Cart cart = findCartById(cartId);
         cart.clearCart();
         repository.save(cart);
     }

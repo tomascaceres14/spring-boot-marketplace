@@ -6,24 +6,20 @@ LocalMarket is a multi-vendor marketplace REST API (Java 21, Spring Boot 3.2, Mo
 
 ## Commands
 
-Run from `spring-backend/`. `mvnw` is committed without the executable bit, so call it through `sh`.
+Run from `spring-backend/`.
 
 ```bash
-sh ./mvnw spring-boot:run                                     # http://localhost:8080, Swagger at /swagger-ui/index.html
-sh ./mvnw -DskipTests package                                 # build the jar
-sh ./mvnw test                                                # all tests
-sh ./mvnw test -Dtest=RestApiApplicationTests#createUser      # single test
+./mvnw spring-boot:run                                    # http://localhost:8080, Swagger at /swagger-ui/index.html
+SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run         # ERASES the local database and loads sample data on every start
+./mvnw -DskipTests package                                # build the jar
+./mvnw test                                               # all tests, needs Docker running
+./mvnw test -DexcludedGroups=integration                  # unit tests only, no Docker
+./mvnw test -Dtest=CheckoutTest#emptyCartCannotBeCheckedOut   # single test
 ```
 
 No linter or formatter is configured.
 
-The app and the `@SpringBootTest` context need these environment variables: `DATABASE_URI` (including the database name, e.g. `mongodb://localhost:27017/localmarket`), `JWT_SECRET_KEY`, `AWS_ACCESS_KEY`, `AWS_SECRET_KEY`, `AWS_REGION`. Dummy AWS values work unless images are uploaded or deleted. The context starts without a reachable MongoDB; only requests that hit it fail.
-
-Load the sample categories from the repository root:
-
-```bash
-mongoimport --uri "<DATABASE_URI>" --collection categories --file test-data.json --jsonArray
-```
+The app needs these environment variables: `DATABASE_URI` (including the database name, e.g. `mongodb://localhost:27017/localmarket`), `JWT_SECRET_KEY`, `AWS_ACCESS_KEY`, `AWS_SECRET_KEY`, `AWS_REGION`. Dummy AWS values work unless images are uploaded or deleted. The context starts without a reachable MongoDB; only requests that hit it fail. Tests need no variables.
 
 ## Architecture
 
@@ -36,29 +32,29 @@ Packages under `com.tomasdev.localmarket` are organized by feature, each with it
 
 **Two data stores.** Domain data is in MongoDB (`MongoRepository`). JPA with in-memory H2 is used only for `TokenBlacklist`, so revoked tokens are lost on restart.
 
-**Identity comes from JWT claims.** Controllers pass the raw `Authorization` header to services, which call `JwtService.extractClaim(jwt, "<claim>")`. That method strips the `Bearer ` prefix itself and only decodes, without verifying. Access tokens carry `userId`, `role`, `username`, `cartId`, `shopId`; refresh tokens carry `id` and `role`. A missing claim yields `null`, not an error. Claims are fixed at issue time, so after creating a shop the user needs a new token to get `shopId` and the `OWNER` role.
+**Identity.** `JwtAuthFilter` verifies the access token, loads the `User` from MongoDB on every request and exposes an `AuthenticatedUser`, which controllers receive with `@AuthenticationPrincipal` and pass to services as plain IDs. Never take identity or permissions from token claims: `role` and `username` are in the token only for clients. The filter skips `/api/v1/auth/**`, where `AuthServiceImpl` verifies tokens itself. Access and refresh tokens differ by the `type` claim, and refresh tokens are single use. Users with a status other than `User.ACTIVE` are rejected everywhere.
 
-**Authorization** is by URL pattern in `WebSecurityConfig`, not method annotations. Unmatched paths are `permitAll`, so a new route prefix is public until a rule is added.
+**Authorization** is by URL pattern in `WebSecurityConfig`, not method annotations. Unmatched paths are denied, so a new route prefix needs a rule and a row in `RoleAccessTest`. Ownership is checked in services (`ProductServiceImpl.findShopProduct`).
 
-**Errors.** Throw the exceptions in `exceptions/`; `GlobalExceptionHandler` maps them to responses. The JWT filter, entry point and access-denied handler forward to it through `HandlerExceptionResolver`. A new exception type needs a mapping there. Access denied returns 401, not 403.
+**Errors.** Throw the exceptions in `exceptions/`; `GlobalExceptionHandler` maps them to responses. The JWT filter, entry point and access-denied handler forward to it through `HandlerExceptionResolver`. A new exception type needs a mapping there. Bad or missing tokens return 401, wrong role or owner 403.
 
-**Checkout** (`ShopOrderServiceImpl.createOrder`) groups cart items by `shopId`, reduces stock, saves one `ShopOrder` per shop, then clears the cart. There is no transaction. Cart items copy the product's name, price and shop when added.
+**Checkout** (`ShopOrderServiceImpl.createOrder`) reserves stock item by item, saves one `ShopOrder` per shop, then clears the cart. There is no transaction: on failure it deletes the saved orders and restores the stock. `reduceStock` checks and decrements in one atomic update. Cart items copy the product's name, price and shop when added.
 
-**ModelMapper** skips null properties, so `mapper.map(dto, entity)` is used for partial updates and cannot clear a field.
+**ModelMapper** only maps identical property names (`STRICT`; looser strategies copied `categoryId` into `productId`) and skips null properties, so `mapper.map(dto, entity)` is used for partial updates and cannot clear a field.
 
-**References and derived fields.** Documents refer to each other by string ID, except `Shop.products`, a `@DocumentReference` list that `saveProduct` appends to separately. `seName` and `seTitle` are URL-friendly forms built with `StringUtils.normalizeToSearch` on creation. Category `node` codes encode the hierarchy by prefix (`A001B004` is a child of `A001`).
+**References and derived fields.** Documents refer to each other by string ID, except `Shop.products`, a `@DocumentReference` list of `ObjectId`s that `ShopServiceImpl` updates when products are created or deleted. References stored as strings are silently not resolved. `seName` and `seTitle` are URL-friendly forms built with `StringUtils.normalizeToSearch` on creation. Category `node` codes encode the hierarchy by prefix (`A001B004` is a child of `A001`).
+
+**Dev data.** `dev/DevDataSeeder` runs only with the `dev` profile and refuses non-local databases. It creates data through the services, so update it when the model changes.
+
+**Tests.** Integration tests extend `AbstractIntegrationTest`, which provides a MongoDB container, a mocked `AmazonS3Service`, clean collections per test, and helpers that register users through the real endpoints. Surefire runs classes in two processes, each with its own container.
 
 User-facing error messages and code comments are mostly in Spanish; the README is in English.
 
 ## Known issues
 
-Current behavior that contradicts the README or the apparent intent. Remove entries as they are fixed.
+Remove entries as they are fixed.
 
-- `JwtAuthFilter.shouldNotFilter` checks `BEST_MATCHING_PATTERN_ATTRIBUTE`, which is not set when the filter runs, so the filter is always skipped and protected endpoints return 401 even with a valid token.
-- Services read claims that access tokens do not contain: `customerId` (`ShopOrderServiceImpl`) and `email` (`UserServiceImpl.changePassword`).
-- Logout stores the token with its `Bearer ` prefix, but `authorizeToken` looks it up without it, so revocation does not match.
-- `OWNER` is not allowed on `/api/v1/users/**`, so users lose cart and order access once they open a shop.
-- Product update and delete do not check that the product belongs to the caller's shop.
-- `ShopOrderRepository.findAllFiltered` matches both IDs exactly, so the default empty-string filter returns nothing.
-- `ProfessionalController` has no endpoints and most `ProfessionalServiceImpl` methods return `null`.
-- The only test, `RestApiApplicationTests.createUser`, fails: `MockMvc` is not `@Autowired`, and the body is sent with `toString()` instead of JSON.
+- `ProfessionalController` has no endpoints and most `ProfessionalServiceImpl` methods return `null`. `GET /home/professionals` returns an empty body.
+- Revoked tokens are lost on restart, because H2 is in memory.
+- Changing the password does not revoke existing tokens.
+- Registration requires `username`, but `UserServiceImpl.register` replaces it with the first and last name.

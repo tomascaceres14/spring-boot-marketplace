@@ -1,6 +1,7 @@
 package com.tomasdev.localmarket.admin;
 
 import com.tomasdev.localmarket.admin.dto.PatchRole;
+import com.tomasdev.localmarket.admin.dto.PatchStatus;
 import com.tomasdev.localmarket.home.dto.HomeShopDTO;
 import com.tomasdev.localmarket.orders.ShopOrder;
 import com.tomasdev.localmarket.orders.ShopOrderService;
@@ -13,6 +14,7 @@ import com.tomasdev.localmarket.users.UserService;
 import com.tomasdev.localmarket.shop.ShopService;
 import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -51,13 +53,14 @@ public class AdminController {
     }
 
     @PatchMapping("/customers/{id}/status")
-    public ResponseEntity<Integer> setCustomerStatus(@PathVariable String id) {
+    public ResponseEntity<Integer> setCustomerStatus(@PathVariable String id,
+                                                     @RequestBody(required = false) @Valid PatchStatus statusDTO) {
         log.info("[ /admin/customers/{id}/status - PATCH ]");
-        return ResponseEntity.ok().body(userService.updateStatusById(id, 10));
+        return ResponseEntity.ok().body(userService.updateStatusById(id, statusDTO == null ? User.BLOCKED : statusDTO.getStatus()));
     }
 
     @PatchMapping("/customers/{id}/role")
-    public ResponseEntity<Integer> updateRoleById(@PathVariable String id, @RequestBody PatchRole roleDTO) {
+    public ResponseEntity<Integer> updateRoleById(@PathVariable String id, @RequestBody @Valid PatchRole roleDTO) {
         log.info("[ /admin/customers/{id}/role - PATCH ]");
         return ResponseEntity.ok().body(userService.updateRoleById(id, roleDTO.getRole()));
     }

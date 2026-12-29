@@ -1,6 +1,7 @@
 package com.tomasdev.localmarket.auth;
 
 import com.tomasdev.localmarket.auth.dto.LogInCredentialsDTO;
+import com.tomasdev.localmarket.exceptions.UnauthorizedException;
 import com.tomasdev.localmarket.exceptions.WrongCredentialsException;
 import com.tomasdev.localmarket.security.jwt.JwtResponseDTO;
 import com.tomasdev.localmarket.security.jwt.JwtService;
@@ -34,18 +35,36 @@ public class AuthServiceImpl implements AuthService {
             throw new WrongCredentialsException();
         }
 
+        requireActive(user);
         return jwtService.grantAccess(user);
     }
 
-    public void signOut(String token) {
-        jwtService.revokeToken(token);
+    public void signOut(String accessToken, String refreshToken) {
+        String userId = jwtService.verifyAccessToken(accessToken);
+
+        if (refreshToken != null) {
+            if (!userId.equals(jwtService.verifyRefreshToken(refreshToken))) {
+                throw new UnauthorizedException("Los tokens no pertenecen al mismo usuario.");
+            }
+            jwtService.revokeToken(refreshToken);
+        }
+
+        jwtService.revokeToken(accessToken);
     }
 
     public JwtResponseDTO refreshAccessToken(String refreshToken) {
+        User user = userRepository.findById(jwtService.verifyRefreshToken(refreshToken))
+                .orElseThrow(() -> new UnauthorizedException("Usuario inexistente o deshabilitado."));
+        requireActive(user);
 
-        String userId = JwtService.extractClaim(refreshToken, "id");
-        User user = userService.findById(userId);
-
+        // Cada token de refresco se usa una sola vez
+        jwtService.revokeToken(refreshToken);
         return jwtService.grantAccess(user);
+    }
+
+    private void requireActive(User user) {
+        if (!user.hasActiveStatus()) {
+            throw new UnauthorizedException("Usuario inexistente o deshabilitado.");
+        }
     }
 }

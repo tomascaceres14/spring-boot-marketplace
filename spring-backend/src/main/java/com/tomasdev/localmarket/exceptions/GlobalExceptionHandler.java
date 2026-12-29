@@ -5,6 +5,7 @@ import com.tomasdev.localmarket.exceptions.dto.ErrorResponseDTO;
 import com.tomasdev.localmarket.users.UserExistsException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.tomcat.util.http.fileupload.impl.InvalidContentTypeException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.*;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
@@ -56,9 +57,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, exception.getMessage());
     }
 
+    @ExceptionHandler(DuplicateKeyException.class)
+    public ProblemDetail duplicateKeyException(DuplicateKeyException exception) {
+        log.error("{} - {}", exception.getClass().getSimpleName(), exception.getMessage());
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Ya existe un recurso con esos datos.");
+    }
+
     @ExceptionHandler({AccessDeniedException.class})
     public ProblemDetail accessDeniedException(RuntimeException exception) {
         log.error("{} - {}", exception.getClass().getSimpleName(), exception.getMessage());
-        return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Acceso denegado. No posee los permisos necesarios.");
+        return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Acceso denegado. No posee los permisos necesarios.");
     }
 }

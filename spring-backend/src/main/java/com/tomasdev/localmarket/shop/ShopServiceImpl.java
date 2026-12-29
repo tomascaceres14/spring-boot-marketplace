@@ -11,6 +11,7 @@ import com.tomasdev.localmarket.users.UserServiceImpl;
 import com.tomasdev.localmarket.utils.StringUtils;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.bson.types.ObjectId;
 import org.modelmapper.ModelMapper;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -37,7 +38,7 @@ public class ShopServiceImpl implements ShopService {
     public HomeShopDTO findBySeName(String seName) {
         Shop shop = repository.findBySeName(seName).orElseThrow(
                 () -> new ResourceNotFoundException("Ups! Shop no encontrado."));
-        return mapper.map(shop, HomeShopDTO.class);
+        return toHomeShop(shop);
     }
 
     @Override
@@ -47,9 +48,9 @@ public class ShopServiceImpl implements ShopService {
 
         List<HomeShopDTO> homeShopDTOS = shopsPage.getContent()
                                             .stream()
-                                            .map(shop -> mapper.map(shop, HomeShopDTO.class))
+                                            .map(this::toHomeShop)
                                             .toList();
-        return new PageImpl<>(homeShopDTOS, PageRequest.of(page, 15), shopsPage.getTotalElements());
+        return new PageImpl<>(homeShopDTOS, pageable, shopsPage.getTotalElements());
     }
 
     @Override
@@ -79,8 +80,20 @@ public class ShopServiceImpl implements ShopService {
     @Override
     public void addProductById(String id, String productId) {
         Query query = new Query(Criteria.where("_id").is(id));
-        Update update = new Update().push("products", productId);
+        Update update = new Update().push("products", new ObjectId(productId));
         mongoTemplate.updateFirst(query, update, Shop.class);
+    }
+
+    @Override
+    public void removeProductById(String id, String productId) {
+        Query query = new Query(Criteria.where("_id").is(id));
+        mongoTemplate.updateFirst(query, new Update().pull("products", new ObjectId(productId)), Shop.class);
+    }
+
+    private HomeShopDTO toHomeShop(Shop shop) {
+        HomeShopDTO dto = mapper.map(shop, HomeShopDTO.class);
+        dto.setShopId(shop.getId());
+        return dto;
     }
 
 }

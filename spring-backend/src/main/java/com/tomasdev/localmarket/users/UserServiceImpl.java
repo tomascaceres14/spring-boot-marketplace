@@ -6,7 +6,6 @@ import com.tomasdev.localmarket.cart.CartService;
 import com.tomasdev.localmarket.exceptions.ResourceNotFoundException;
 import com.tomasdev.localmarket.exceptions.WrongCredentialsException;
 import com.tomasdev.localmarket.security.Roles;
-import com.tomasdev.localmarket.security.jwt.JwtService;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.modelmapper.ModelMapper;
@@ -40,7 +39,7 @@ public class UserServiceImpl implements UserService {
         }
 
         user.setPassword(passwordEncoder.encode(user.getPassword()));
-        user.setStatus(1);
+        user.setStatus(User.ACTIVE);
         user.setRole(Roles.USER);
         user.setUsername(user.getFirstName() + " " + user.getLastName());
         User savedUser = repository.save(user);
@@ -84,16 +83,15 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public void changePassword(PasswordChangeDTO passwordDTO, String jwt) {
+    public void changePassword(PasswordChangeDTO passwordDTO, String userId) {
 
-        String email = JwtService.extractClaim(jwt, "email");
-        User user = findByEmail(email);
+        User user = findById(userId);
 
         if (!passwordEncoder.matches(passwordDTO.getCurrentPassword(), user.getPassword())) {
             throw new WrongCredentialsException("Contraseña incorrecta.");
         }
 
-        if (!passwordDTO.getNewPassword().matches(passwordDTO.getRepeatedPassword())) {
+        if (!passwordDTO.getNewPassword().equals(passwordDTO.getRepeatedPassword())) {
             throw new WrongCredentialsException("Las contraseñas no coinciden");
         }
 

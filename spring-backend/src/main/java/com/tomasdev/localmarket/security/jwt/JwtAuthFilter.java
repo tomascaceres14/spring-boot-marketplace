@@ -1,67 +1,68 @@
 package com.tomasdev.localmarket.security.jwt;
 
+import com.auth0.jwt.exceptions.JWTVerificationException;
 import com.tomasdev.localmarket.exceptions.UnauthorizedException;
+import com.tomasdev.localmarket.security.AuthenticatedUser;
+import com.tomasdev.localmarket.users.User;
+import com.tomasdev.localmarket.users.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Qualifier;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
-import org.springframework.security.core.Authentication;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
-import org.springframework.web.servlet.HandlerMapping;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Objects;
 
-@Slf4j
+@RequiredArgsConstructor
 public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
+    private final UserRepository userRepository;
     private final HandlerExceptionResolver resolver;
-    public JwtAuthFilter(JwtService jwtService, @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) {
-        this.jwtService = jwtService;
-        this.resolver = resolver;
-    }
 
+    // Los endpoints de autenticación validan sus propios tokens (el de refresco no es válido aquí)
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-
-        // No filtrar si la ruta no existe
-        return request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE) == null;
+        return request.getRequestURI().startsWith(request.getContextPath() + "/api/v1/auth/");
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
-            throws ServletException, IOException, UnauthorizedException {
-        Authentication auth;
-        String jwt = request.getHeader(HttpHeaders.AUTHORIZATION);
+            throws ServletException, IOException {
+        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
 
         // Si no hay jwt, dejamos pasar para validar endpoints publicos
-        if (jwt == null) {
+        if (header == null) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        if (!jwt.startsWith("Bearer ")) {
-            resolver.resolveException(request, response, null, new UnauthorizedException("Formato de token inválido."));
-            return;
-        }
-
-        jwt = jwt.substring(7);
-
         try {
-            auth = jwtService.authorizeToken(jwt);
-        }catch (Exception e) {
-            resolver.resolveException(request, response, null, new UnauthorizedException(e.getMessage()));
+            authenticate(JwtService.fromHeader(header));
+        } catch (UnauthorizedException | JWTVerificationException e) {
+            resolver.resolveException(request, response, null, e);
             return;
         }
 
-        SecurityContextHolder.getContext().setAuthentication(auth);
         filterChain.doFilter(request, response);
+    }
+
+    private void authenticate(String jwt) {
+        User user = userRepository.findById(jwtService.verifyAccessToken(jwt))
+                .filter(User::hasActiveStatus)
+                .orElseThrow(() -> new UnauthorizedException("Usuario inexistente o deshabilitado."));
+
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(new UsernamePasswordAuthenticationToken(
+                AuthenticatedUser.from(user), null, List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole()))));
+        SecurityContextHolder.setContext(context);
     }
 }
