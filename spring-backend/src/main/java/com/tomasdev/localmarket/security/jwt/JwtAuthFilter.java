@@ -56,9 +56,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     }
 
     private void authenticate(String jwt) {
-        User user = userRepository.findById(jwtService.verifyAccessToken(jwt))
-                .filter(User::hasActiveStatus)
-                .orElseThrow(() -> new UnauthorizedException("Usuario inexistente o deshabilitado."));
+        VerifiedToken token = jwtService.verifyAccessToken(jwt);
+        User user = userRepository.findById(token.userId())
+                .filter(token::isValidFor)
+                .orElseThrow(() -> new UnauthorizedException("La sesión ya no es válida."));
 
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(new UsernamePasswordAuthenticationToken(

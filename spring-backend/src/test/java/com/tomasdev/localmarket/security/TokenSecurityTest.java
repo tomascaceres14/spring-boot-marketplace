@@ -10,6 +10,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -21,7 +22,8 @@ class TokenSecurityTest extends AbstractIntegrationTest {
     private String secret;
 
     private JWTCreator.Builder token(String type, Instant expiresAt) {
-        return JWT.create().withClaim("type", type).withClaim("userId", user("ana@test.com").getId()).withExpiresAt(expiresAt);
+        return JWT.create().withClaim("type", type).withClaim("userId", user("ana@test.com").getId())
+                .withClaim("version", 0).withExpiresAt(expiresAt);
     }
 
     private void assertAccessRejected(String token) throws Exception {
@@ -91,6 +93,30 @@ class TokenSecurityTest extends AbstractIntegrationTest {
         Tokens eve = register("eve@test.com");
         post("/auth/logout", eve.access(), Map.of("refreshToken", ana.refresh())).andExpect(status().isUnauthorized());
         post("/auth/refresh-token", ana.refresh(), null).andExpect(status().isOk());
+    }
+
+    @Test
+    void changingThePasswordEndsEverySession() throws Exception {
+        Tokens phone = register("ana@test.com");
+        Tokens laptop = login("ana@test.com");
+        Tokens someoneElse = register("eve@test.com");
+
+        // A failed attempt must not close anything
+        post("/users/password", phone.access(), Map.of("currentPassword", "wrong", "newPassword", "new-password",
+                "repeatedPassword", "new-password")).andExpect(status().isBadRequest());
+        get("/users/cart", laptop.access()).andExpect(status().isOk());
+
+        post("/users/password", phone.access(), Map.of("currentPassword", PASSWORD, "newPassword", "new-password",
+                "repeatedPassword", "new-password")).andExpect(status().isResetContent());
+
+        for (Tokens old : List.of(phone, laptop)) {
+            assertAccessRejected(old.access());
+            assertRefreshRejected(old.refresh());
+        }
+        Tokens fresh = tokens(post("/auth/login", null, Map.of("email", "ana@test.com", "password", "new-password")));
+        get("/users/cart", fresh.access()).andExpect(status().isOk());
+        post("/auth/refresh-token", fresh.refresh(), null).andExpect(status().isOk());
+        get("/users/cart", someoneElse.access()).andExpect(status().isOk());
     }
 
     @Test

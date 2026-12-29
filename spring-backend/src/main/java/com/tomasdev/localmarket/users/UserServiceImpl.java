@@ -96,6 +96,7 @@ public class UserServiceImpl implements UserService {
         }
 
         user.setPassword(passwordEncoder.encode(passwordDTO.getNewPassword()));
+        user.setTokenVersion(user.getTokenVersion() + 1);
 
         repository.save(user);
     }

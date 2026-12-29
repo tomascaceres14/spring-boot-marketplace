@@ -216,7 +216,7 @@ sequenceDiagram
 
 ### Authentication and roles
 
-The API is stateless. On sign-up or login, the user receives an access token and a refresh token, and sends the first one in the `Authorization: Bearer <token>` header. Each request checks the token and then loads the user from the database, so role changes and blocked accounts apply immediately. Refresh tokens work once. On logout, the access token is revoked, along with the refresh token if it is sent in the body as `{"refreshToken": "..."}`. Revoked tokens are kept in memory, so restarting the application forgets them.
+The API is stateless. On sign-up or login, the user receives an access token and a refresh token, and sends the first one in the `Authorization: Bearer <token>` header. Each request checks the token and then loads the user from the database, so role changes and blocked accounts apply immediately. Refresh tokens work once. Changing the password ends every session, including the current one, so the user has to log in again. On logout, the access token is revoked, along with the refresh token if it is sent in the body as `{"refreshToken": "..."}`. Revoked tokens are kept in memory, so restarting the application forgets them.
 
 A missing or invalid token returns `401`, and a role without permission returns `403`.
 
@@ -272,7 +272,7 @@ All paths start with `/api/v1`.
 
 | Method | Path | Description |
 |---|---|---|
-| `POST` | `/users/password` | Change the password |
+| `POST` | `/users/password` | Change the password and end every session |
 | `GET` | `/users/cart` | View the cart |
 | `POST` | `/users/cart` | Add a product |
 | `DELETE` | `/users/cart` | Empty the cart |

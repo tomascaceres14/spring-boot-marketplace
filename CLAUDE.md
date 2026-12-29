@@ -32,7 +32,7 @@ Packages under `com.tomasdev.localmarket` are organized by feature, each with it
 
 **Two data stores.** Domain data is in MongoDB (`MongoRepository`). JPA with in-memory H2 is used only for `TokenBlacklist`, so revoked tokens are lost on restart.
 
-**Identity.** `JwtAuthFilter` verifies the access token, loads the `User` from MongoDB on every request and exposes an `AuthenticatedUser`, which controllers receive with `@AuthenticationPrincipal` and pass to services as plain IDs. Never take identity or permissions from token claims: `role` and `username` are in the token only for clients. The filter skips `/api/v1/auth/**`, where `AuthServiceImpl` verifies tokens itself. Access and refresh tokens differ by the `type` claim, and refresh tokens are single use. Users with a status other than `User.ACTIVE` are rejected everywhere.
+**Identity.** `JwtAuthFilter` verifies the access token, loads the `User` from MongoDB on every request and exposes an `AuthenticatedUser`, which controllers receive with `@AuthenticationPrincipal` and pass to services as plain IDs. Never take identity or permissions from token claims: `role` and `username` are in the token only for clients. The filter skips `/api/v1/auth/**`, where `AuthServiceImpl` verifies tokens itself. Access and refresh tokens differ by the `type` claim, and refresh tokens are single use. Tokens also carry the user's `tokenVersion`; changing the password increments it, which invalidates every earlier token. Always check a `VerifiedToken` against its user with `isValidFor`. Users with a status other than `User.ACTIVE` are rejected everywhere.
 
 **Authorization** is by URL pattern in `WebSecurityConfig`, not method annotations. Unmatched paths are denied, so a new route prefix needs a rule and a row in `RoleAccessTest`. Ownership is checked in services (`ProductServiceImpl.findShopProduct`).
 
@@ -50,11 +50,19 @@ Packages under `com.tomasdev.localmarket` are organized by feature, each with it
 
 User-facing error messages and code comments are mostly in Spanish; the README is in English.
 
-## Known issues
+## Status and next steps
 
-Remove entries as they are fixed.
+As of 2026-12-29, sign-up, sessions, roles, catalog, shops, products, cart, checkout, orders and admin endpoints work and are covered by tests. Professionals are only a data model and stubs.
+
+Known issues:
 
 - `ProfessionalController` has no endpoints and most `ProfessionalServiceImpl` methods return `null`. `GET /home/professionals` returns an empty body.
-- Revoked tokens are lost on restart, because H2 is in memory.
-- Changing the password does not revoke existing tokens.
+- Revoked tokens are lost on restart, because H2 is in memory. This was a deliberate choice for now.
 - Registration requires `username`, but `UserServiceImpl.register` replaces it with the first and last name.
+
+Suggested next steps, in order (update this section as they are done):
+
+1. Implement the professionals feature: create, edit, delete with ownership checks, and public listing. Follow the product code and add its routes to `RoleAccessTest`.
+2. Decide what `username` is for, then either keep the submitted value or stop requiring it.
+3. From `spring-backend/TODO.md`: local disk image storage behind `AmazonS3Service`, so images work without AWS, and moving revoked tokens from H2 to Redis.
+4. Rate limit login attempts.

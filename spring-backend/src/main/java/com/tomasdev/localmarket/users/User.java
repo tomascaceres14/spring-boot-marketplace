@@ -1,5 +1,6 @@
 package com.tomasdev.localmarket.users;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 import org.springframework.data.annotation.Id;
@@ -28,6 +29,9 @@ public class User {
     private String phoneNumber;
     private String cartId;
     private String shopId;
+    // Los tokens llevan la versión con la que se emitieron: al cambiarla dejan de valer todos los anteriores
+    @JsonIgnore
+    private int tokenVersion;
 
     public boolean hasActiveStatus() {
         return status != null && status == ACTIVE;

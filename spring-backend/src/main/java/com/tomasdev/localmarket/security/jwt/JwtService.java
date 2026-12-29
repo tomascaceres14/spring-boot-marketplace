@@ -24,6 +24,7 @@ public class JwtService {
     private static final String BEARER = "Bearer ";
     private static final String TYPE = "type";
     private static final String USER_ID = "userId";
+    private static final String VERSION = "version";
     private static final String ACCESS = "access";
     private static final String REFRESH = "refresh";
 
@@ -52,16 +53,16 @@ public class JwtService {
     }
 
     /**
-     * Valida un token de acceso y devuelve el id de su usuario
+     * Valida un token de acceso. Falta comprobarlo contra su usuario con {@link VerifiedToken#isValidFor}
      */
-    public String verifyAccessToken(String jwt) {
+    public VerifiedToken verifyAccessToken(String jwt) {
         return verify(jwt, ACCESS);
     }
 
     /**
-     * Valida un token de refresco y devuelve el id de su usuario
+     * Valida un token de refresco. Falta comprobarlo contra su usuario con {@link VerifiedToken#isValidFor}
      */
-    public String verifyRefreshToken(String jwt) {
+    public VerifiedToken verifyRefreshToken(String jwt) {
         return verify(jwt, REFRESH);
     }
 
@@ -81,6 +82,7 @@ public class JwtService {
                 .withJWTId(UUID.randomUUID().toString())
                 .withClaim(TYPE, type)
                 .withClaim(USER_ID, user.getId())
+                .withClaim(VERSION, user.getTokenVersion())
                 .withClaim("role", user.getRole())
                 .withClaim("username", user.getUsername())
                 .withIssuedAt(new Date(now))
@@ -89,10 +91,11 @@ public class JwtService {
     }
 
     // Valida firma, expiración, tipo y revocación
-    private String verify(String jwt, String type) {
+    private VerifiedToken verify(String jwt, String type) {
         DecodedJWT decoded = JWT.require(Algorithm.HMAC256(secretKey))
                 .withClaim(TYPE, type)
                 .withClaimPresence(USER_ID)
+                .withClaimPresence(VERSION)
                 .build()
                 .verify(jwt);
 
@@ -100,7 +103,7 @@ public class JwtService {
             throw new UnauthorizedException("Token expirado/revocado.");
         }
 
-        return decoded.getClaim(USER_ID).asString();
+        return new VerifiedToken(decoded.getClaim(USER_ID).asString(), decoded.getClaim(VERSION).asInt());
     }
 
     private static String hash(String jwt) {

@@ -30,8 +30,8 @@ class JwtServiceUnitTest {
     @Test
     void issuedTokensIdentifyTheUser() {
         JwtResponseDTO tokens = service.grantAccess(user);
-        assertThat(service.verifyAccessToken(tokens.getAccessToken())).isEqualTo("user-id");
-        assertThat(service.verifyRefreshToken(tokens.getRefreshToken())).isEqualTo("user-id");
+        assertThat(service.verifyAccessToken(tokens.getAccessToken()).userId()).isEqualTo("user-id");
+        assertThat(service.verifyRefreshToken(tokens.getRefreshToken()).userId()).isEqualTo("user-id");
     }
 
     @Test

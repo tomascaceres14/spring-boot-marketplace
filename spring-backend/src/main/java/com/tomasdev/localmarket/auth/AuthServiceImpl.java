@@ -5,6 +5,7 @@ import com.tomasdev.localmarket.exceptions.UnauthorizedException;
 import com.tomasdev.localmarket.exceptions.WrongCredentialsException;
 import com.tomasdev.localmarket.security.jwt.JwtResponseDTO;
 import com.tomasdev.localmarket.security.jwt.JwtService;
+import com.tomasdev.localmarket.security.jwt.VerifiedToken;
 import com.tomasdev.localmarket.auth.dto.UserRegisterDTO;
 import com.tomasdev.localmarket.users.User;
 import com.tomasdev.localmarket.users.UserRepository;
@@ -35,15 +36,18 @@ public class AuthServiceImpl implements AuthService {
             throw new WrongCredentialsException();
         }
 
-        requireActive(user);
+        if (!user.hasActiveStatus()) {
+            throw new UnauthorizedException("La cuenta está deshabilitada.");
+        }
+
         return jwtService.grantAccess(user);
     }
 
     public void signOut(String accessToken, String refreshToken) {
-        String userId = jwtService.verifyAccessToken(accessToken);
+        String userId = jwtService.verifyAccessToken(accessToken).userId();
 
         if (refreshToken != null) {
-            if (!userId.equals(jwtService.verifyRefreshToken(refreshToken))) {
+            if (!userId.equals(jwtService.verifyRefreshToken(refreshToken).userId())) {
                 throw new UnauthorizedException("Los tokens no pertenecen al mismo usuario.");
             }
             jwtService.revokeToken(refreshToken);
@@ -53,18 +57,13 @@ public class AuthServiceImpl implements AuthService {
     }
 
     public JwtResponseDTO refreshAccessToken(String refreshToken) {
-        User user = userRepository.findById(jwtService.verifyRefreshToken(refreshToken))
-                .orElseThrow(() -> new UnauthorizedException("Usuario inexistente o deshabilitado."));
-        requireActive(user);
+        VerifiedToken token = jwtService.verifyRefreshToken(refreshToken);
+        User user = userRepository.findById(token.userId())
+                .filter(token::isValidFor)
+                .orElseThrow(() -> new UnauthorizedException("La sesión ya no es válida."));
 
         // Cada token de refresco se usa una sola vez
         jwtService.revokeToken(refreshToken);
         return jwtService.grantAccess(user);
-    }
-
-    private void requireActive(User user) {
-        if (!user.hasActiveStatus()) {
-            throw new UnauthorizedException("Usuario inexistente o deshabilitado.");
-        }
     }
 }
